@@ -29,7 +29,7 @@ const ideas = [
   { key: "c9", frame: 240, badge: "শেষ সিদ্ধান্ত", title: ["‘গাইটারে বেইচা", "দিতে হইবো’"], accent: 1, footer: "আব্বার বুকভাঙা কথা" },
   { key: "s1", frame: 360, badge: "শেষ গরু", title: ["মাত্র ৪৩ হাজারে", "বিক্রি হয়ে গেল!"], accent: 0, footer: "যে গাইটাকে আব্বা ‘মা’ ডাকত" },
   { key: "s2", frame: 430, badge: "বিদায়ের সকাল", title: ["শেষ গাইটা", "পেছনে তাকাল…"], accent: 1, footer: "আব্বা আর চোখে তাকাতে পারল না" },
-  { key: "m2", frame: 120, badge: "৫৮,০০০ টাকা", title: ["টাকা পাঠাল আব্বা…", "মেয়ে পেল না!"], accent: 1, footer: "একটা ফোনে সর্বনাশ" },
+  { key: "m2", frame: 120, badge: "৫৮,০০০ টাকা", title: ["টাকা পাঠাল", "আব্বা…", "মেয়ে পেল না!"], accent: 1, footer: "একটা ফোনে সর্বনাশ", layout: "right" },
   { key: "d1", frame: 190, badge: "পরদিন বিকেল", title: ["‘আব্বা, আমার", "কিছু হয়নি!’"], accent: 0, footer: "তাহলে রাতে ফোন করেছিল কে?" },
   { key: "d10", frame: 135, badge: "সত্যিটা জানার পর", title: ["‘আমার গলার মতো", "শোনাইছিল?’"], accent: 1, footer: "একটা প্রশ্নে থমকে গেল আব্বা" },
   { key: "k4", frame: 720, badge: "হৃদয় ছোঁয়া গল্প", title: ["একটা ভিডিও কল", "বাঁচাতে পারত সব?"], accent: 0, footer: "আব্বার শেষ গাই · আমাগল্প" },
@@ -56,8 +56,10 @@ function drawOverlay(idea: (typeof ideas)[number]) {
   const ctx = canvas.getContext("2d");
   ctx.clearRect(0, 0, WIDTH, HEIGHT);
 
-  // A controlled dark-to-clear vignette reserves a readable title zone on the left.
-  const shade = ctx.createLinearGradient(0, 0, 790, 0);
+  const rightLayout = "layout" in idea && idea.layout === "right";
+
+  // Keep the story subjects clear: thumbnail 07 reserves the open wall at right for type.
+  const shade = rightLayout ? ctx.createLinearGradient(WIDTH, 0, 720, 0) : ctx.createLinearGradient(0, 0, 790, 0);
   shade.addColorStop(0, "rgba(14,8,20,0.94)");
   shade.addColorStop(0.64, "rgba(14,8,20,0.78)");
   shade.addColorStop(1, "rgba(14,8,20,0)");
@@ -67,14 +69,16 @@ function drawOverlay(idea: (typeof ideas)[number]) {
   bottom.addColorStop(0, "rgba(13,8,18,0)");
   bottom.addColorStop(1, "rgba(13,8,18,0.70)");
   ctx.fillStyle = bottom;
-  ctx.fillRect(0, 500, WIDTH, 220);
+  ctx.fillRect(rightLayout ? 740 : 0, 500, rightLayout ? 540 : WIDTH, 220);
 
   // Bright channel-style label, with a thick ink outline for phone-size contrast.
   ctx.font = `700 31px "${FONT}"`;
   const badgeText = idea.badge;
-  const badgeWidth = Math.min(490, ctx.measureText(badgeText).width + 42);
+  const badgeWidth = Math.min(rightLayout ? 420 : 490, ctx.measureText(badgeText).width + 42);
+  const badgeX = rightLayout ? 840 : 58;
+  const badgeY = rightLayout ? 198 : 52;
   ctx.beginPath();
-  ctx.roundRect(58, 52, badgeWidth, 58, 15);
+  ctx.roundRect(badgeX, badgeY, badgeWidth, 58, 15);
   ctx.fillStyle = "#e73342";
   ctx.fill();
   ctx.lineWidth = 4;
@@ -82,20 +86,25 @@ function drawOverlay(idea: (typeof ideas)[number]) {
   ctx.stroke();
   ctx.fillStyle = "#ffffff";
   ctx.textBaseline = "middle";
-  ctx.fillText(badgeText, 78, 81);
+  ctx.textAlign = "left";
+  ctx.fillText(badgeText, badgeX + 20, badgeY + 29);
 
   // Short yellow accent bar gives each design a consistent visual signature.
   ctx.fillStyle = "#ffd329";
   ctx.beginPath();
-  ctx.roundRect(60, 137, 112, 10, 5);
+  ctx.roundRect(badgeX + 2, badgeY + 80, 112, 10, 5);
   ctx.fill();
 
-  const titleLines = idea.title.flatMap((line) => wrap(ctx, line, 590, 78));
-  const fontSize = titleLines.length > 2 ? 70 : 78;
-  const lineHeight = titleLines.length > 2 ? 82 : 94;
+  const maxTitleWidth = rightLayout ? 380 : 590;
+  const titleFont = rightLayout ? 58 : 78;
+  const titleLines = idea.title.flatMap((line) => wrap(ctx, line, maxTitleWidth, titleFont));
+  const fontSize = rightLayout ? 58 : titleLines.length > 2 ? 70 : 78;
+  const lineHeight = rightLayout ? 72 : titleLines.length > 2 ? 82 : 94;
+  const titleX = rightLayout ? 850 : 62;
   ctx.font = `700 ${fontSize}px "${FONT}"`;
   ctx.textBaseline = "alphabetic";
-  const startY = 490 - (titleLines.length - 1) * lineHeight;
+  ctx.textAlign = "left";
+  const startY = rightLayout ? 500 - (titleLines.length - 1) * lineHeight : 490 - (titleLines.length - 1) * lineHeight;
   titleLines.forEach((line, i) => {
     const y = startY + i * lineHeight;
     const fill = i === idea.accent ? "#ffd329" : "#fff9ed";
@@ -106,12 +115,12 @@ function drawOverlay(idea: (typeof ideas)[number]) {
     ctx.lineJoin = "round";
     ctx.lineWidth = 15;
     ctx.strokeStyle = INK;
-    ctx.strokeText(line, 62, y, 600);
+    ctx.strokeText(line, titleX, y, maxTitleWidth);
     ctx.lineWidth = 4;
     ctx.strokeStyle = "rgba(255,248,225,0.72)";
-    ctx.strokeText(line, 62, y, 600);
+    ctx.strokeText(line, titleX, y, maxTitleWidth);
     ctx.fillStyle = fill;
-    ctx.fillText(line, 62, y, 600);
+    ctx.fillText(line, titleX, y, maxTitleWidth);
     ctx.restore();
   });
 
@@ -120,18 +129,20 @@ function drawOverlay(idea: (typeof ideas)[number]) {
   ctx.fillStyle = "#ffffff";
   ctx.shadowColor = "rgba(0,0,0,0.9)";
   ctx.shadowBlur = 6;
-  ctx.fillText(idea.footer, 66, 624, 600);
+  ctx.textAlign = "left";
+  ctx.fillText(idea.footer, rightLayout ? 850 : 66, 624, rightLayout ? 380 : 600);
 
-  // Compact channel stamp in the opposite corner.
+  // Compact channel stamp sits away from the selected thumbnail's characters.
   ctx.shadowBlur = 0;
-  ctx.textAlign = "right";
+  ctx.textAlign = rightLayout ? "left" : "right";
   ctx.font = `700 27px "${FONT}"`;
   ctx.fillStyle = "#fff5df";
   ctx.strokeStyle = INK;
   ctx.lineWidth = 7;
   ctx.lineJoin = "round";
-  ctx.strokeText("আমাগল্প", WIDTH - 40, HEIGHT - 36);
-  ctx.fillText("আমাগল্প", WIDTH - 40, HEIGHT - 36);
+  const brandX = rightLayout ? 40 : WIDTH - 40;
+  ctx.strokeText("আমাগল্প", brandX, HEIGHT - 36);
+  ctx.fillText("আমাগল্প", brandX, HEIGHT - 36);
   return canvas.toBuffer("image/png");
 }
 
