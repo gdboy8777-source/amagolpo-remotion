@@ -1,0 +1,10 @@
+import fs from "node:fs";
+import { PLACED, LINES } from "../src/story/chapters";
+import { CUTAWAYS } from "../src/story/cutaways";
+const t = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+let md = "# Amagolpo — Storyboard\n\nNarration is the master timeline (741 s). Every shot follows the spoken order.\n\n| # | Time | Lines | Scene | Light | Shot |\n|---|---|---|---|---|---|\n";
+PLACED.forEach((c, i) => (md += `| ${i + 1} | ${t(c.start / 30)}–${t(c.end / 30)} | ${c.a}–${c.b} | ${c.scene} | ${c.tone}${c.cow === "sale" ? " (cow sale)" : ""} | ${c.note} |\n`));
+md += "\n## Close-up cutaways (over the scene, timed to the narration)\n\n| Time | Kind | Text |\n|---|---|---|\n";
+CUTAWAYS.forEach((c) => (md += `| ${t(c.from)}–${t(c.to)} | ${c.kind} | ${c.text ?? ""} |\n`));
+md += `\n${LINES.length} script lines aligned to the narration WAV by \`tools/align.mjs\`.\n`;
+fs.writeFileSync("STORYBOARD.md", md);
