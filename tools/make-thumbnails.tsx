@@ -11,7 +11,7 @@ import { CharacterView, PropArt } from "../src/engine/CharacterView";
 import { depthScale } from "../src/engine/skeleton";
 import { SHOT } from "../src/story/shot";
 
-const OUT = process.argv[2] ?? "out/thumbnails";
+const OUT = process.argv[2] ?? "public/thumbnails";
 const WIDTH = 1280;
 const HEIGHT = 720;
 const FONT = "Hind Siliguri";
@@ -179,7 +179,7 @@ async function renderOne(idea: (typeof ideas)[number], index: number) {
 
   const background = await sharp(Buffer.from(svg))
     .resize(WIDTH, HEIGHT, { fit: "cover" })
-    .modulate({ brightness: 1.12, saturation: 1.22 })
+    .modulate({ brightness: 1.24, saturation: 1.26 })
     .sharpen({ sigma: 0.8 })
     .png()
     .toBuffer();
