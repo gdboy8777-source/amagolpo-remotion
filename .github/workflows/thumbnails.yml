@@ -1,0 +1,26 @@
+name: Make Amagolpo thumbnails
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  thumbnails:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Render ten code-based thumbnail designs
+        run: npx tsx tools/make-thumbnails.tsx out/thumbnails
+      - name: Package thumbnails
+        run: cd out && zip -j amagolpo-10-thumbnails.zip thumbnails/*.jpg thumbnails/README.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: amagolpo-10-thumbnails
+          path: out/amagolpo-10-thumbnails.zip
+          retention-days: 30

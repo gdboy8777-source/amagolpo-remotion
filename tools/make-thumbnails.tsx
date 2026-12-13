@@ -1,0 +1,197 @@
+import React from "react";
+import fs from "node:fs";
+import path from "node:path";
+import { renderToStaticMarkup } from "react-dom/server";
+import sharp from "sharp";
+import { createCanvas, GlobalFonts } from "@napi-rs/canvas";
+import { PLACED, timelineFor } from "../src/story/chapters";
+import { frameOf } from "../src/engine/perform";
+import { cameraAt } from "../src/engine/camera";
+import { CharacterView, PropArt } from "../src/engine/CharacterView";
+import { depthScale } from "../src/engine/skeleton";
+import { SHOT } from "../src/story/shot";
+
+const OUT = process.argv[2] ?? "out/thumbnails";
+const WIDTH = 1280;
+const HEIGHT = 720;
+const FONT = "Hind Siliguri";
+const INK = "#160c18";
+
+GlobalFonts.registerFromPath("scripts/fonts/HindSiliguri-Bengali-700.woff", FONT);
+
+// Ten thumbnail directions for the current story. Scenes and characters come from
+// the same code-driven animation engine as the episode; the Bengali hooks are drawn
+// with the bundled Hind Siliguri font to keep every title crisp and legible.
+const ideas = [
+  { key: "p1", frame: 190, badge: "একটা ফোনকল", title: ["মেয়েকে বাঁচাতে", "বেচে দিল শেষ গাই"], accent: 1, footer: "এক রাতেই বদলে গেল সব" },
+  { key: "c2", frame: 300, badge: "রাত ২:৩০", title: ["মেয়ের গলা শুনে", "টাকা পাঠাল আব্বা!"], accent: 1, footer: "কিন্তু ফোনটা ছিল অচেনা নম্বর থেকে" },
+  { key: "c4", frame: 260, badge: "ভয়ংকর প্রতারণা", title: ["ফোনে কাঁদছিল", "কার গলা?"], accent: 0, footer: "আব্বা বুঝতেই পারেনি…" },
+  { key: "c9", frame: 240, badge: "শেষ সিদ্ধান্ত", title: ["‘গাইটারে বেইচা", "দিতে হইবো’"], accent: 1, footer: "আব্বার বুকভাঙা কথা" },
+  { key: "s1", frame: 360, badge: "শেষ গরু", title: ["মাত্র ৪৩ হাজারে", "বিক্রি হয়ে গেল!"], accent: 0, footer: "যে গাইটাকে আব্বা ‘মা’ ডাকত" },
+  { key: "s2", frame: 430, badge: "বিদায়ের সকাল", title: ["শেষ গাইটা", "পেছনে তাকাল…"], accent: 1, footer: "আব্বা আর চোখে তাকাতে পারল না" },
+  { key: "m2", frame: 120, badge: "৫৮,০০০ টাকা", title: ["টাকা পাঠাল আব্বা…", "মেয়ে পেল না!"], accent: 1, footer: "একটা ফোনে সর্বনাশ" },
+  { key: "d1", frame: 190, badge: "পরদিন বিকেল", title: ["‘আব্বা, আমার", "কিছু হয়নি!’"], accent: 0, footer: "তাহলে রাতে ফোন করেছিল কে?" },
+  { key: "d10", frame: 135, badge: "সত্যিটা জানার পর", title: ["‘আমার গলার মতো", "শোনাইছিল?’"], accent: 1, footer: "একটা প্রশ্নে থমকে গেল আব্বা" },
+  { key: "k4", frame: 720, badge: "হৃদয় ছোঁয়া গল্প", title: ["একটা ভিডিও কল", "বাঁচাতে পারত সব?"], accent: 0, footer: "আব্বার শেষ গাই · আমাগল্প" },
+] as const;
+
+function wrap(ctx: ReturnType<ReturnType<typeof createCanvas>["getContext"]>, text: string, maxWidth: number, fontSize: number) {
+  ctx.font = `700 ${fontSize}px "${FONT}"`;
+  const words = text.split(/\s+/);
+  const lines: string[] = [];
+  let current = "";
+  for (const word of words) {
+    const next = current ? `${current} ${word}` : word;
+    if (current && ctx.measureText(next).width > maxWidth) {
+      lines.push(current);
+      current = word;
+    } else current = next;
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+function drawOverlay(idea: (typeof ideas)[number]) {
+  const canvas = createCanvas(WIDTH, HEIGHT);
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, WIDTH, HEIGHT);
+
+  // A controlled dark-to-clear vignette reserves a readable title zone on the left.
+  const shade = ctx.createLinearGradient(0, 0, 790, 0);
+  shade.addColorStop(0, "rgba(14,8,20,0.94)");
+  shade.addColorStop(0.64, "rgba(14,8,20,0.78)");
+  shade.addColorStop(1, "rgba(14,8,20,0)");
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  const bottom = ctx.createLinearGradient(0, 500, 0, HEIGHT);
+  bottom.addColorStop(0, "rgba(13,8,18,0)");
+  bottom.addColorStop(1, "rgba(13,8,18,0.70)");
+  ctx.fillStyle = bottom;
+  ctx.fillRect(0, 500, WIDTH, 220);
+
+  // Bright channel-style label, with a thick ink outline for phone-size contrast.
+  ctx.font = `700 31px "${FONT}"`;
+  const badgeText = idea.badge;
+  const badgeWidth = Math.min(490, ctx.measureText(badgeText).width + 42);
+  ctx.beginPath();
+  ctx.roundRect(58, 52, badgeWidth, 58, 15);
+  ctx.fillStyle = "#e73342";
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = "#fff5df";
+  ctx.stroke();
+  ctx.fillStyle = "#ffffff";
+  ctx.textBaseline = "middle";
+  ctx.fillText(badgeText, 78, 81);
+
+  // Short yellow accent bar gives each design a consistent visual signature.
+  ctx.fillStyle = "#ffd329";
+  ctx.beginPath();
+  ctx.roundRect(60, 137, 112, 10, 5);
+  ctx.fill();
+
+  const titleLines = idea.title.flatMap((line) => wrap(ctx, line, 590, 78));
+  const fontSize = titleLines.length > 2 ? 70 : 78;
+  const lineHeight = titleLines.length > 2 ? 82 : 94;
+  ctx.font = `700 ${fontSize}px "${FONT}"`;
+  ctx.textBaseline = "alphabetic";
+  const startY = 490 - (titleLines.length - 1) * lineHeight;
+  titleLines.forEach((line, i) => {
+    const y = startY + i * lineHeight;
+    const fill = i === idea.accent ? "#ffd329" : "#fff9ed";
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,0.60)";
+    ctx.shadowBlur = 12;
+    ctx.shadowOffsetY = 5;
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 15;
+    ctx.strokeStyle = INK;
+    ctx.strokeText(line, 62, y, 600);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "rgba(255,248,225,0.72)";
+    ctx.strokeText(line, 62, y, 600);
+    ctx.fillStyle = fill;
+    ctx.fillText(line, 62, y, 600);
+    ctx.restore();
+  });
+
+  // Small, clean hook at the bottom—kept separate from the headline.
+  ctx.font = `600 26px "${FONT}"`;
+  ctx.fillStyle = "#ffffff";
+  ctx.shadowColor = "rgba(0,0,0,0.9)";
+  ctx.shadowBlur = 6;
+  ctx.fillText(idea.footer, 66, 624, 600);
+
+  // Compact channel stamp in the opposite corner.
+  ctx.shadowBlur = 0;
+  ctx.textAlign = "right";
+  ctx.font = `700 27px "${FONT}"`;
+  ctx.fillStyle = "#fff5df";
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 7;
+  ctx.lineJoin = "round";
+  ctx.strokeText("আমাগল্প", WIDTH - 40, HEIGHT - 36);
+  ctx.fillText("আমাগল্প", WIDTH - 40, HEIGHT - 36);
+  return canvas.toBuffer("image/png");
+}
+
+async function renderOne(idea: (typeof ideas)[number], index: number) {
+  const chapter = PLACED.find((p) => p.key === idea.key);
+  if (!chapter) throw new Error(`Unknown chapter: ${idea.key}`);
+  const tl = timelineFor(chapter);
+  const frame = Math.min(idea.frame, chapter.end - chapter.start - 1);
+  SHOT.tone = chapter.tone;
+  SHOT.cow = chapter.cow;
+  SHOT.t0 = chapter.start / 30;
+
+  const fd = frameOf(tl, frame);
+  const cam = cameraAt(tl, frame);
+  const scene = tl.scene;
+  const Back = scene.Back;
+  const Overlay = scene.Overlay;
+  const Front = scene.Front;
+  const props = fd.props.map((p) => ({
+    y: p.at.y + 0.5,
+    node: <g transform={`translate(${p.at.x},${p.at.y}) scale(${depthScale(scene, p.at.y)})`}><PropArt kind={p.kind} f={frame} floorDy={20} /></g>,
+  }));
+  const items = [
+    ...scene.layers(fd.ctx).map((l) => ({ y: l.y, node: l.node })),
+    ...props,
+    ...fd.actors.filter((a) => a.visible).map((a) => ({ y: a.y, node: <CharacterView a={a} f={frame} /> })),
+  ].sort((a, b) => a.y - b.y);
+  const svg = renderToStaticMarkup(
+    <svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+      <defs>
+        <radialGradient id={`thumb-vignette-${index}`}>
+          <stop offset="58%" stopColor="#000" stopOpacity="0" />
+          <stop offset="100%" stopColor="#090611" stopOpacity="0.35" />
+        </radialGradient>
+      </defs>
+      <g transform={`translate(960 540) scale(${cam.z}) translate(${-cam.cx} ${-cam.cy})`}>
+        <Back ctx={fd.ctx} />
+        {items.map((it, i) => <g key={i}>{it.node}</g>)}
+        {Overlay && <Overlay ctx={fd.ctx} />}
+        {Front && <Front ctx={fd.ctx} />}
+      </g>
+      <rect width="1920" height="1080" fill={`url(#thumb-vignette-${index})`} />
+    </svg>,
+  );
+
+  const background = await sharp(Buffer.from(svg))
+    .resize(WIDTH, HEIGHT, { fit: "cover" })
+    .modulate({ brightness: 1.12, saturation: 1.22 })
+    .sharpen({ sigma: 0.8 })
+    .png()
+    .toBuffer();
+  const fileName = `${String(index + 1).padStart(2, "0")}-${idea.key}.jpg`;
+  await sharp(background)
+    .composite([{ input: drawOverlay(idea), blend: "over" }])
+    .jpeg({ quality: 93, chromaSubsampling: "4:4:4" })
+    .toFile(path.join(OUT, fileName));
+  console.log(`wrote ${fileName}`);
+}
+
+fs.mkdirSync(OUT, { recursive: true });
+for (let i = 0; i < ideas.length; i++) await renderOne(ideas[i], i);
+fs.writeFileSync(path.join(OUT, "README.txt"), `Amagolpo story thumbnail set — 1280 x 720 JPG\n\n${ideas.map((x, i) => `${String(i + 1).padStart(2, "0")}: ${x.title.join(" / ")}`).join("\n")}\n`);
+console.log(`Created ${ideas.length} thumbnails in ${OUT}`);
