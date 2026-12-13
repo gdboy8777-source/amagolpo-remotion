@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import sharp from "sharp";
-import { createCanvas, GlobalFonts } from "@napi-rs/canvas";
+import { createCanvas, GlobalFonts, loadImage } from "@napi-rs/canvas";
 import { PLACED, timelineFor } from "../src/story/chapters";
 import { frameOf } from "../src/engine/perform";
 import { cameraAt } from "../src/engine/camera";
@@ -33,6 +33,8 @@ const ideas = [
   { key: "d1", frame: 190, badge: "পরদিন বিকেল", title: ["‘আব্বা, আমার", "কিছু হয়নি!’"], accent: 0, footer: "তাহলে রাতে ফোন করেছিল কে?" },
   { key: "d10", frame: 135, badge: "সত্যিটা জানার পর", title: ["‘আমার গলার মতো", "শোনাইছিল?’"], accent: 1, footer: "একটা প্রশ্নে থমকে গেল আব্বা" },
   { key: "k4", frame: 720, badge: "হৃদয় ছোঁয়া গল্প", title: ["একটা ভিডিও কল", "বাঁচাতে পারত সব?"], accent: 0, footer: "আব্বার শেষ গাই · আমাগল্প" },
+  { key: "m2", frame: 100, badge: "৫০০ টাকার নোট", title: ["আসল টাকা", "পাঠাল আব্বা", "মেয়ে পেল না!"], accent: 1, footer: "এক ফোনে ৫৮,০০০ টাকা উধাও", layout: "right", money: "500" },
+  { key: "m2", frame: 150, badge: "১০০০ টাকার নোট", title: ["৫৮ হাজার টাকা", "গেল কোথায়?"], accent: 1, footer: "প্রতারকের এক ফোনে সব শেষ", layout: "right", money: "1000", header: "একটা ফোনেই ৫৮,০০০ টাকা!" },
 ] as const;
 
 function wrap(ctx: ReturnType<ReturnType<typeof createCanvas>["getContext"]>, text: string, maxWidth: number, fontSize: number) {
@@ -70,6 +72,24 @@ function drawOverlay(idea: (typeof ideas)[number]) {
   bottom.addColorStop(1, "rgba(13,8,18,0.70)");
   ctx.fillStyle = bottom;
   ctx.fillRect(rightLayout ? 740 : 0, 500, rightLayout ? 540 : WIDTH, 220);
+
+  // A clean top strip hides the scene's placeholder shop sign without crossing any faces.
+  if ("header" in idea && idea.header) {
+    ctx.beginPath();
+    ctx.roundRect(28, 22, 792, 92, 16);
+    ctx.fillStyle = "rgba(22,12,24,0.92)";
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "#ffd329";
+    ctx.stroke();
+    ctx.fillStyle = "#e73342";
+    ctx.fillRect(42, 42, 11, 52);
+    ctx.font = `700 38px "${FONT}"`;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#fff9ed";
+    ctx.fillText(idea.header, 74, 68, 720);
+  }
 
   // Bright channel-style label, with a thick ink outline for phone-size contrast.
   ctx.font = `700 31px "${FONT}"`;
@@ -146,6 +166,30 @@ function drawOverlay(idea: (typeof ideas)[number]) {
   return canvas.toBuffer("image/png");
 }
 
+async function drawMoneyCard(denomination: "500" | "1000") {
+  const source = `scripts/assets/bdt-${denomination}-front.jpg`;
+  const noteBuffer = await sharp(source).resize(378, 142, { fit: "contain", background: "#e8e1c8" }).png().toBuffer();
+  const note = await loadImage(noteBuffer);
+  const canvas = createCanvas(410, 180);
+  const ctx = canvas.getContext("2d");
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,0.55)";
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 8;
+  ctx.beginPath();
+  ctx.roundRect(5, 5, 400, 170, 12);
+  ctx.fillStyle = "#fff7df";
+  ctx.fill();
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = INK;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
+  ctx.drawImage(note, 16, 18, 378, 142);
+  ctx.restore();
+  return canvas.toBuffer("image/png");
+}
+
 async function renderOne(idea: (typeof ideas)[number], index: number) {
   const chapter = PLACED.find((p) => p.key === idea.key);
   if (!chapter) throw new Error(`Unknown chapter: ${idea.key}`);
@@ -195,14 +239,20 @@ async function renderOne(idea: (typeof ideas)[number], index: number) {
     .png()
     .toBuffer();
   const fileName = `${String(index + 1).padStart(2, "0")}-${idea.key}.jpg`;
+  const layers = [{ input: drawOverlay(idea), blend: "over" as const, left: 0, top: 0 }];
+  if ("money" in idea && idea.money) layers.push({ input: await drawMoneyCard(idea.money), blend: "over", left: 850, top: 12 });
   await sharp(background)
-    .composite([{ input: drawOverlay(idea), blend: "over" }])
+    .composite(layers)
     .jpeg({ quality: 93, chromaSubsampling: "4:4:4" })
     .toFile(path.join(OUT, fileName));
   console.log(`wrote ${fileName}`);
 }
 
 fs.mkdirSync(OUT, { recursive: true });
+const expectedImages = new Set(ideas.map((idea, i) => `${String(i + 1).padStart(2, "0")}-${idea.key}.jpg`));
+for (const file of fs.readdirSync(OUT)) {
+  if (/^\d{2}-[a-z0-9-]+\.jpg$/i.test(file) && !expectedImages.has(file)) fs.unlinkSync(path.join(OUT, file));
+}
 for (let i = 0; i < ideas.length; i++) await renderOne(ideas[i], i);
-fs.writeFileSync(path.join(OUT, "README.txt"), `Amagolpo story thumbnail set — 1280 x 720 JPG\n\n${ideas.map((x, i) => `${String(i + 1).padStart(2, "0")}: ${x.title.join(" / ")}`).join("\n")}\n`);
+fs.writeFileSync(path.join(OUT, "README.txt"), `Amagolpo story thumbnail set — 1280 x 720 JPG\n\n${ideas.map((x, i) => `${String(i + 1).padStart(2, "0")}: ${x.title.join(" / ")}`).join("\n")}\n\nReal banknote-photo references used in thumbnails 11–12:\n500 Taka: https://www.banknoteworld.org/bangladesh-500-taka-2023-p-58m.html\n1000 Taka: https://www.ebay.com/itm/145170874487\n`);
 console.log(`Created ${ideas.length} thumbnails in ${OUT}`);
