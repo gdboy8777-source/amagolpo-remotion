@@ -40,7 +40,8 @@ const ChapterView: React.FC<{ c: Placed }> = ({ c }) => {
   return (
     <AbsoluteFill style={{ background: "#120d1c" }}>
       <AbsoluteFill style={{ transform: `translate(${px}px,${-10 * k}px) scale(${z})`, transformOrigin: "50% 62%" }}>
-        <EpisodeView tl={tl} handheld={0.35} bubbles={false} boil={false} grain={false} debug={false} captions={false} />
+        {/* Dialogue bubbles inherit the ZIP's fixed visual style and use each spoken cue's exact audio window. */}
+        <EpisodeView tl={tl} handheld={0.35} bubbles={true} boil={false} grain={false} debug={false} captions={false} />
       </AbsoluteFill>
     </AbsoluteFill>
   );

@@ -63,12 +63,33 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: parts
+          merge-multiple: true
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Concatenate chunks and mux audio
+        shell: bash
         run: |
+          set -euo pipefail
           mkdir -p out
-          for i in 0 1 2 3 4 5 6 7; do echo "file '$PWD/parts/chunk-$i/chunk-$i.mp4'" >> list.txt; done
-          ffmpeg -y -f concat -safe 0 -i list.txt -i parts/mix/mix.aac -map 0:v -map 1:a -c:v copy -c:a copy -movflags +faststart out/amagolpo.mp4
+          : > list.txt
+          for i in 0 1 2 3 4 5 6 7; do
+            file="parts/chunk-$i.mp4"
+            if [[ ! -s "$file" ]]; then
+              echo "Missing or empty video chunk: $file" >&2
+              find parts -maxdepth 2 -type f -print >&2
+              exit 1
+            fi
+            printf "file '%s/%s'\n" "$PWD" "$file" >> list.txt
+          done
+          if [[ ! -s parts/mix.aac ]]; then
+            echo "Missing or empty mixed audio: parts/mix.aac" >&2
+            find parts -maxdepth 2 -type f -print >&2
+            exit 1
+          fi
+          ffmpeg -hide_banner -y -f concat -safe 0 -i list.txt -i parts/mix.aac -map 0:v:0 -map 1:a:0 -c:v copy -c:a copy -movflags +faststart out/amagolpo.mp4
           cp public/amagolpo.srt out/amagolpo.srt
+          test -s out/amagolpo.mp4
+          test -s out/amagolpo.srt
           ffprobe -v error -show_entries format=duration -of default=nw=1 out/amagolpo.mp4
       - uses: actions/upload-artifact@v4
         with:
