@@ -38,7 +38,7 @@ jobs:
 
   audio:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 170
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -48,7 +48,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libnss3 libdbus-1-3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libpango-1.0-0 libcairo2 libasound2t64
       - run: npm ci
       - name: Render mixed audio (narration + ducked music)
-        run: npx remotion render src/remotion/index.ts Amagolpo out/mix.aac --codec=aac --audio-bitrate=256k
+        run: npx remotion render src/remotion/index.ts Amagolpo out/mix.aac --codec=aac --audio-bitrate=256k --concurrency=4
       - uses: actions/upload-artifact@v4
         with:
           name: mix
