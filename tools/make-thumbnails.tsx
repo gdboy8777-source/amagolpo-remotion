@@ -4,8 +4,8 @@ import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import sharp from "sharp";
 import { createCanvas, GlobalFonts, loadImage } from "@napi-rs/canvas";
-import { PLACED, timelineFor } from "../src/story/chapters";
-import { frameOf } from "../src/engine/perform";
+import { LINES, PLACED, timelineFor } from "../src/story/chapters";
+import { frameOf, handWorldOf } from "../src/engine/perform";
 import { cameraAt } from "../src/engine/camera";
 import { CharacterView, PropArt } from "../src/engine/CharacterView";
 import { depthScale } from "../src/engine/skeleton";
@@ -35,6 +35,7 @@ const ideas = [
   { key: "k4", frame: 720, badge: "হৃদয় ছোঁয়া গল্প", title: ["একটা ভিডিও কল", "বাঁচাতে পারত সব?"], accent: 0, footer: "আব্বার শেষ গাই · আমাগল্প" },
   { key: "m2", frame: 100, badge: "৫০০ টাকার নোট", title: ["আসল টাকা", "পাঠাল আব্বা", "মেয়ে পেল না!"], accent: 1, footer: "এক ফোনে ৫৮,০০০ টাকা উধাও", layout: "right", money: "500" },
   { key: "m2", frame: 150, badge: "১০০০ টাকার নোট", title: ["৫৮ হাজার টাকা", "গেল কোথায়?"], accent: 1, footer: "প্রতারকের এক ফোনে সব শেষ", layout: "right", money: "1000", header: "একটা ফোনেই ৫৮,০০০ টাকা!" },
+  { key: "rope-phone", frame: 120, badge: "আব্বার শেষ গাই", title: ["মেয়ের গলা শুনে", "সব বিক্রি!"], accent: 1, footer: "একটা ফোনেই বদলে গেল সব", layout: "left", rope: true },
 ] as const;
 
 function wrap(ctx: ReturnType<ReturnType<typeof createCanvas>["getContext"]>, text: string, maxWidth: number, fontSize: number) {
@@ -166,6 +167,20 @@ function drawOverlay(idea: (typeof ideas)[number]) {
   return canvas.toBuffer("image/png");
 }
 
+function ropePhoneChapter(): (typeof PLACED)[number] {
+  const base = PLACED.find((chapter) => chapter.key === "k2");
+  if (!base) throw new Error("Could not find the empty cowshed scene (k2)");
+  return {
+    ...base,
+    key: "thumb-rope-phone",
+    roles: [{ id: "abba", pool: ["abba"], spot: "shed", props: [], hidden: false }],
+    beats: [
+      { t: "par", actions: [{ t: "narrate", text: LINES[111].text }, { t: "emote", who: "abba", emo: "worried" }] },
+      { t: "par", actions: [{ t: "narrate", text: LINES[112].text }, { t: "emote", who: "abba", emo: "worried" }] },
+    ],
+  } as (typeof PLACED)[number];
+}
+
 async function drawMoneyCard(denomination: "500" | "1000") {
   const source = `scripts/assets/bdt-${denomination}-front.jpg`;
   const noteBuffer = await sharp(source).resize(378, 142, { fit: "contain", background: "#e8e1c8" }).png().toBuffer();
@@ -191,7 +206,7 @@ async function drawMoneyCard(denomination: "500" | "1000") {
 }
 
 async function renderOne(idea: (typeof ideas)[number], index: number) {
-  const chapter = PLACED.find((p) => p.key === idea.key);
+  const chapter = idea.key === "rope-phone" ? ropePhoneChapter() : PLACED.find((p) => p.key === idea.key);
   if (!chapter) throw new Error(`Unknown chapter: ${idea.key}`);
   const tl = timelineFor(chapter);
   const frame = Math.min(idea.frame, chapter.end - chapter.start - 1);
@@ -214,6 +229,9 @@ async function renderOne(idea: (typeof ideas)[number], index: number) {
     ...props,
     ...fd.actors.filter((a) => a.visible).map((a) => ({ y: a.y, node: <CharacterView a={a} f={frame} /> })),
   ].sort((a, b) => a.y - b.y);
+  const abba = fd.actors.find((a) => a.id === "abba" && a.visible);
+  const ropeHand = "rope" in idea && idea.rope && abba ? handWorldOf(abba, "R") : null;
+  const phoneHand = "rope" in idea && idea.rope && abba ? handWorldOf(abba, "L") : null;
   const svg = renderToStaticMarkup(
     <svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
       <defs>
@@ -225,6 +243,21 @@ async function renderOne(idea: (typeof ideas)[number], index: number) {
       <g transform={`translate(960 540) scale(${cam.z}) translate(${-cam.cx} ${-cam.cy})`}>
         <Back ctx={fd.ctx} />
         {items.map((it, i) => <g key={i}>{it.node}</g>)}
+        {ropeHand && (
+          <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+            <path d={`M 1524,650 C 1572,678 1568,721 ${ropeHand.x},${ropeHand.y} C ${ropeHand.x + 45},${ropeHand.y + 28} ${ropeHand.x + 58},${ropeHand.y + 70} ${ropeHand.x + 48},${ropeHand.y + 132}`} stroke="#4a2b1f" strokeWidth={14} />
+            <path d={`M 1524,650 C 1572,678 1568,721 ${ropeHand.x},${ropeHand.y} C ${ropeHand.x + 45},${ropeHand.y + 28} ${ropeHand.x + 58},${ropeHand.y + 70} ${ropeHand.x + 48},${ropeHand.y + 132}`} stroke="#c39758" strokeWidth={7} />
+          </g>
+        )}
+        {phoneHand && (
+          <g transform={`translate(${phoneHand.x - 23},${phoneHand.y - 68}) rotate(-12 23 38)`}>
+            <rect x={0} y={0} width={46} height={76} rx={8} fill="#151a28" stroke="#211727" strokeWidth={5} />
+            <rect x={6} y={8} width={34} height={54} rx={4} fill="#b8e8e9" stroke="#477b83" strokeWidth={2} />
+            <circle cx={23} cy={69} r={3} fill="#f4e9d2" />
+            <circle cx={23} cy={34} r={11} fill="#31a978" />
+            <path d="M 19,28 q 2,-4 5,-1 l 3,4 q 1,2 -2,3 q 3,5 7,6 q 2,-3 4,-1 l 3,3 q 2,3 -2,5 q -11,2 -22,-13 q -3,-5 4,-6" fill="#fff" transform="translate(-6 -2) scale(.85)" />
+          </g>
+        )}
         {Overlay && <Overlay ctx={fd.ctx} />}
         {Front && <Front ctx={fd.ctx} />}
       </g>

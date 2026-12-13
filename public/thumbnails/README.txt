@@ -12,6 +12,7 @@ Amagolpo story thumbnail set — 1280 x 720 JPG
 10: একটা ভিডিও কল / বাঁচাতে পারত সব?
 11: আসল টাকা / পাঠাল আব্বা / মেয়ে পেল না!
 12: ৫৮ হাজার টাকা / গেল কোথায়?
+13: মেয়ের গলা শুনে / সব বিক্রি!
 
 Real banknote-photo references used in thumbnails 11–12:
 500 Taka: https://www.banknoteworld.org/bangladesh-500-taka-2023-p-58m.html
